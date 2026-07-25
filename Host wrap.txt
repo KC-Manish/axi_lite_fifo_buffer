@@ -1,0 +1,525 @@
+`ifdef SATA_CONFIG_INC
+`else
+    `include "sata_config.vh"
+`endif
+
+
+module sata3_host_wrap
+(
+    //Clock, Reset
+    input   wire            ctrl_reset_n,
+    input   wire            ctrl_clock,
+
+    //PHY I/O Pad
+    input   wire            RXP,
+    input   wire            RXN,
+    output  wire            TXP,
+    output  wire            TXN,
+    input   wire            CKREFP,
+    input   wire            CKREFN,
+
+    //PHY signals
+    input   wire            phy_rst_n,
+
+    //APB slave for PHY register
+    input   wire            phy_pclk,
+    input   wire            phy_presetn,
+    input   wire    [8:0]   phy_paddr,
+    input   wire            phy_pwrite,
+    input   wire            phy_psel,
+    input   wire            phy_penable,
+    input   wire    [7:0]   phy_pwdata,
+    output  wire    [7:0]   phy_prdata,
+
+	`ifdef USE_TAIKO_PHY
+    // Taiko TX path: Host -> H2D Taiko
+    input   wire            taiko_host_phy_tx_clk_i,
+    output  wire            taiko_host_tx_enable_o,
+    output  wire    [39:0]  taiko_host_tx_data_o,
+
+    // Taiko RX path: D2H Taiko -> Host
+    input   wire            taiko_host_phy_rx_clk_i,
+    input   wire    [39:0]  taiko_host_rx_data_i,
+    input   wire            taiko_host_rx_data_valid_i,
+    input   wire            taiko_host_signal_level_valid_i,
+    input   wire            taiko_host_cominit_detect_i,
+    input   wire            taiko_host_comwake_detect_i,
+    input   wire            taiko_host_rx_locked_i,
+    input   wire            taiko_host_rx_error_i,
+    input   wire    [3:0]   taiko_host_phy_speed_i,
+    `endif
+
+
+    //AXI Lite slave for SATA controller
+    input   wire    [31:0]  ctrl_axl_awaddr_i,
+    input   wire    [2:0]   ctrl_axl_awprot_i,
+    input   wire            ctrl_axl_awvalid_i,
+    output  wire            ctrl_axl_awready_o,
+    input   wire    [31:0]  ctrl_axl_wdata_i,
+    input   wire    [3:0]   ctrl_axl_wstrb_i,
+    input   wire            ctrl_axl_wvalid_i,
+    output  wire            ctrl_axl_wready_o,
+    output  wire    [1:0]   ctrl_axl_bresp_o,
+    output  wire            ctrl_axl_bvalid_o,
+    input   wire            ctrl_axl_bready_i,
+    input   wire    [31:0]  ctrl_axl_araddr_i,
+    input   wire    [2:0]   ctrl_axl_arprot_i,
+    input   wire            ctrl_axl_arvalid_i,
+    output  wire            ctrl_axl_arready_o,
+    output  wire    [31:0]  ctrl_axl_rdata_o,
+    output  wire    [1:0]   ctrl_axl_rresp_o,
+    output  wire            ctrl_axl_rvalid_o,
+    input   wire            ctrl_axl_rready_i,
+
+    //Misc signals
+    output  wire            ctrl_int_o,
+    output  wire            dma_int_o,
+    output  wire    [31:0]  ctrl_nstat_o,
+    output  wire    [31:0]  ctrl_rstatus_o,
+    output  wire            r_ok_o,
+    output  wire            r_err_o,
+
+    //AXI Lite slave for DMAC
+    input   wire    [31:0]  dmac_axl_awaddr_i,
+    input   wire    [2:0]   dmac_axl_awprot_i,
+    input   wire            dmac_axl_awvalid_i,
+    output  wire            dmac_axl_awready_o,
+    input   wire    [31:0]  dmac_axl_wdata_i,
+    input   wire    [3:0]   dmac_axl_wstrb_i,
+    input   wire            dmac_axl_wvalid_i,
+    output  wire            dmac_axl_wready_o,
+    output  wire    [1:0]   dmac_axl_bresp_o,
+    output  wire            dmac_axl_bvalid_o,
+    input   wire            dmac_axl_bready_i,
+    input   wire    [31:0]  dmac_axl_araddr_i,
+    input   wire    [2:0]   dmac_axl_arprot_i,
+    input   wire            dmac_axl_arvalid_i,
+    output  wire            dmac_axl_arready_o,
+    output  wire    [31:0]  dmac_axl_rdata_o,
+    output  wire    [1:0]   dmac_axl_rresp_o,
+    output  wire            dmac_axl_rvalid_o,
+    input   wire            dmac_axl_rready_i,
+
+    //AXI4 master for DMAC
+    output  wire    [3:0]   dmac_awid_o,
+    output  wire    [31:0]  dmac_awaddr_o,
+    output  wire    [7:0]   dmac_awlen_o,
+    output  wire    [2:0]   dmac_awsize_o,
+    output  wire    [1:0]   dmac_awburst_o,
+    output  wire            dmac_awlock_o,
+    output  wire    [3:0]   dmac_awcache_o,
+    output  wire    [2:0]   dmac_awprot_o,
+    output  wire    [3:0]   dmac_awqos_o,
+    output  wire    [3:0]   dmac_awregion_o,
+    output  wire            dmac_awvalid_o,
+    input   wire            dmac_awready_i,
+    output  wire    [31:0]  dmac_wdata_o,
+    output  wire    [3:0]   dmac_wstrb_o,
+    output  wire            dmac_wlast_o,
+    output  wire            dmac_wvalid_o,
+    input   wire            dmac_wready_i,
+    input   wire    [3:0]   dmac_bid_i,
+    input   wire    [1:0]   dmac_bresp_i,
+    input   wire            dmac_bvalid_i,
+    output  wire            dmac_bready_o,
+    output  wire    [3:0]   dmac_arid_o,
+    output  wire    [31:0]  dmac_araddr_o,
+    output  wire    [7:0]   dmac_arlen_o,
+    output  wire    [2:0]   dmac_arsize_o,
+    output  wire    [1:0]   dmac_arburst_o,
+    output  wire            dmac_arlock_o,
+    output  wire    [3:0]   dmac_arcache_o,
+    output  wire    [2:0]   dmac_arprot_o,
+    output  wire    [3:0]   dmac_arqos_o,
+    output  wire    [3:0]   dmac_arregion_o,
+    output  wire            dmac_arvalid_o,
+    input   wire            dmac_arready_i,
+    input   wire    [3:0]   dmac_rid_i,
+    input   wire    [31:0]  dmac_rdata_i,
+    input   wire    [1:0]   dmac_rresp_i,
+    input   wire            dmac_rlast_i,
+    input   wire            dmac_rvalid_i,
+    output  wire            dmac_rready_o
+);
+
+
+//--------------------------------------
+//internal wire
+
+//local param
+localparam integer  aw = `SATA_FIFO_ADDR_WIDTH;
+localparam [31:0]   SATA_HOST_SN1 = 32'h0;
+localparam [31:0]   SATA_HOST_SN2 = 32'h0;
+localparam [31:0]   SATA_HOST_SN3 = 32'h0;
+localparam [31:0]   SATA_HOST_SN4 = 32'h0;
+
+`ifdef SATA_40BIT_INTERFACE
+localparam integer SATA_PHY_IF_WIDTH = 40;
+`else
+localparam integer SATA_PHY_IF_WIDTH = 20;
+`endif
+
+//PHY
+wire                phy_rst_p = ~phy_rst_n;
+assign              phy_prdata = 8'h0;
+
+//PHY - CTRL
+wire                phy_tx_clk;
+wire                phy_rx_clk;
+wire                phy_sig_valid;
+wire                phy_cominit_det;
+wire                phy_comwake_det;
+wire                phy_rx_lock;
+wire    [39:0]      phy_rx_data;
+wire                phy_rx_data_valid;
+wire    [39:0]      phy_tx_data;
+`ifdef USE_TAIKO_PHY
+wire                phy_tx_enable;
+`endif
+wire                phy_soft_reset;
+wire                phy_slumber;
+wire                phy_partial;
+wire                phy_offline;
+wire    [3:0]       phy_speedlimit;
+wire    [3:0]       phy_speed;
+wire    [31:0]      phy_gpio0_p;
+wire    [31:0]      phy_gpio0_c;
+
+//CTRL - FIFO
+wire                mem_we;
+wire    [aw-1:0]    mem_waddr;
+wire    [aw-1:0]    mem_raddr;
+wire    [31:0]      mem_wdata;
+wire    [31:0]      mem_rdata;
+
+//CTRL - DMAC
+wire                ostr_tvalid;
+wire                ostr_tready;
+wire                ostr_tlast;
+wire    [3:0]       ostr_tstrb;
+wire    [3:0]       ostr_tkeep;
+wire    [31:0]      ostr_tdata;
+wire                istr_tvalid;
+wire                istr_tready;
+wire                istr_tlast;
+wire    [3:0]       istr_tstrb;
+wire    [3:0]       istr_tkeep;
+wire    [31:0]      istr_tdata;
+
+//DMAC
+wire    [3:0]   dma_int;
+assign dma_int_o = dma_int[0];
+
+
+//--------------------------------------
+//PHY wrapper
+`ifdef USE_TAIKO_PHY
+
+assign TXP = 1'b0;
+assign TXN = 1'b0;
+
+assign phy_tx_clk        = taiko_host_phy_tx_clk_i;
+assign phy_rx_clk        = taiko_host_phy_rx_clk_i;
+
+assign phy_rx_data       = taiko_host_rx_data_i;
+assign phy_rx_data_valid = taiko_host_rx_data_valid_i;
+assign phy_sig_valid     = taiko_host_signal_level_valid_i;
+assign phy_cominit_det   = taiko_host_cominit_detect_i;
+assign phy_comwake_det   = taiko_host_comwake_detect_i;
+assign phy_rx_lock       = taiko_host_rx_locked_i;
+assign phy_speed         = taiko_host_phy_speed_i;
+
+assign taiko_host_tx_enable_o = phy_tx_enable;
+assign taiko_host_tx_data_o   = phy_tx_data;
+
+`else
+
+
+sata_phy #(
+    .SATA_PHY_IF_WIDTH  (SATA_PHY_IF_WIDTH),
+    .PLLSEL             (0),
+    .INCL_COMMON        (1),
+    .GEN3               (1),
+    .EXT_CK_BUF         (0),
+    .TXDIFFCTRL         (5'hb),
+    .TXPOSTCURSOR       (5'h6),
+    .TXPRECURSOR        (5'h12),
+    .REFCLK0            (1),
+    .REFCLK1            (0),
+    .STABLE_CLK_FREQ    (200000),
+    .DEV                (0),
+    .VU_GTY             (0),    //change Virtex Ultrascale+ GTY
+    .KU_GTY             (0),
+    .VU_GTH             (1),    //Virtex Ultrascale (+) GTH
+    .KU_GTH             (0),
+    .UP_GTH             (0),
+    .V7_GTH             (0),
+    .A7_GTP             (0),
+    .ZQ_GTX             (0),
+    .V7_GTX             (0),
+    .K7_GTX             (0),
+    .V6_GTX             (0)
+) 
+sata_phy_i (
+    //common I/F
+    .reset_i                (phy_rst_p),
+    .clk_i                  (ctrl_clock),
+    .clk_stable_i           (1'b0),
+
+    //PLL I/F
+    .ext_pll_pd_o           (),
+    .ext_pll_reset_o        (),
+    .ext_pll_lock_i         (1'b0),
+    .ext_pll_refclk_lost_i  (1'b0),
+    .ext_pll_clk_i          (1'b0),
+    .ext_pll_refclk_i       (1'b0),
+
+    //IO Pad
+    .ref_clk_n_i            (CKREFN),
+    .ref_clk_p_i            (CKREFP),
+    .txn_o                  (TXN),
+    .txp_o                  (TXP),
+    .rxn_i                  (RXN),
+    .rxp_i                  (RXP),
+
+    //CTRL I/F
+    .tx_phy_clk_o           (phy_tx_clk),
+    .rx_phy_clk_o           (phy_rx_clk),
+    .sig_valid_o            (phy_sig_valid),
+    .cominit_det_o          (phy_cominit_det),
+    .comwake_det_o          (phy_comwake_det),
+    .linkup_o               (phy_rx_lock),
+    .rx_data_o              (phy_rx_data),
+    .rx_data_valid_o        (phy_rx_data_valid),
+    .tx_data_i              (phy_tx_data),
+    .phy_soft_reset_i       (phy_soft_reset),
+    .phy_slumber_i          (phy_slumber),
+    .phy_partial_i          (phy_partial),
+    .phy_offline_i          (phy_offline),
+    .phy_speed_limit_i      (phy_speedlimit),
+    .phy_speed_o            (phy_speed),
+
+    //GPIO
+    .gpio_i                 (phy_gpio0_c),
+    .gpio_o                 (phy_gpio0_p)
+);
+
+`endif
+
+//--------------------------------------
+//Host Controller
+sata_host_top #(
+    .aw                 (aw),
+    .SATA_PHY_IF_WIDTH  (SATA_PHY_IF_WIDTH),
+    .SATA_HOST_SN1      (SATA_HOST_SN1),
+    .SATA_HOST_SN2      (SATA_HOST_SN2),
+    .SATA_HOST_SN3      (SATA_HOST_SN3),
+    .SATA_HOST_SN4      (SATA_HOST_SN4)
+)
+sata_host(
+    //General
+    .clock_i                (ctrl_clock),
+    .reset_i                (ctrl_reset_n),
+
+    //AXI Lite
+    .axl_awaddr_i           (ctrl_axl_awaddr_i),
+    .axl_awprot_i           (ctrl_axl_awprot_i),
+    .axl_awvalid_i          (ctrl_axl_awvalid_i),
+    .axl_awready_o          (ctrl_axl_awready_o),
+    .axl_wdata_i            (ctrl_axl_wdata_i),
+    .axl_wstrb_i            (ctrl_axl_wstrb_i),
+    .axl_wvalid_i           (ctrl_axl_wvalid_i),
+    .axl_wready_o           (ctrl_axl_wready_o),
+    .axl_bresp_o            (ctrl_axl_bresp_o),
+    .axl_bvalid_o           (ctrl_axl_bvalid_o),
+    .axl_bready_i           (ctrl_axl_bready_i),
+    .axl_araddr_i           (ctrl_axl_araddr_i),
+    .axl_arprot_i           (ctrl_axl_arprot_i),
+    .axl_arvalid_i          (ctrl_axl_arvalid_i),
+    .axl_arready_o          (ctrl_axl_arready_o),
+    .axl_rdata_o            (ctrl_axl_rdata_o),
+    .axl_rresp_o            (ctrl_axl_rresp_o),
+    .axl_rvalid_o           (ctrl_axl_rvalid_o),
+    .axl_rready_i           (ctrl_axl_rready_i),
+
+    //AXI Stream
+    .axs_tx_tvalid_o        (istr_tvalid),
+    .axs_tx_tready_i        (istr_tready),
+    .axs_tx_tlast_o         (istr_tlast),
+    .axs_tx_tstrb_o         (istr_tstrb),
+    .axs_tx_tkeep_o         (istr_tkeep),
+    .axs_tx_tdata_o         (istr_tdata),
+    .axs_rx_tvalid_i        (ostr_tvalid),
+    .axs_rx_tready_o        (ostr_tready),
+    .axs_rx_tlast_i         (ostr_tlast),
+    .axs_rx_tstrb_i         (ostr_tstrb),
+    .axs_rx_tkeep_i         (ostr_tkeep),
+    .axs_rx_tdata_i         (ostr_tdata),
+
+    //DMA Handshake
+    .dma_wr_req_o           (),
+    .dma_rd_req_o           (),
+    .dma_done_i             (1'b0),
+    .dmasu_tag_o            (),
+
+    //GPIO
+    .gpio0_i                (phy_gpio0_p),
+    .gpio0_o                (phy_gpio0_c),
+    .gpio1_i                (32'h0),
+    .gpio1_o                (),
+
+    //PHY
+    .phy_tx_clk_i           (phy_tx_clk),
+    .phy_rx_clk_i           (phy_rx_clk),
+    .signal_level_valid_i   (phy_sig_valid),
+    .cominit_detect_i       (phy_cominit_det),
+    .comwake_detect_i       (phy_comwake_det),
+    .rx_locked_i            (phy_rx_lock),
+    `ifdef USE_TAIKO_PHY
+    .rx_error_i             (taiko_host_rx_error_i),
+     `else
+    .rx_error_i             (1'b0),
+     `endif
+	.rx_data_i              (phy_rx_data),
+    .rx_data_valid_i        (phy_rx_data_valid),
+    .tx_data_o              (phy_tx_data),
+    .tx_enable_o            (),
+    .phy_reset_o            (phy_soft_reset),
+    .phy_slumber_o          (phy_slumber),
+    .phy_partial_o          (phy_partial),
+    .phy_offline_o          (phy_offline),
+    .phy_speedlimit_o       (phy_speedlimit),
+    .phy_speed_i            (phy_speed),
+
+    //Memory
+    .mem_we_o               (mem_we),
+    .mem_waddr_o            (mem_waddr),
+    .mem_raddr_o            (mem_raddr),
+    .mem_wdata_o            (mem_wdata),
+    .mem_rdata_i            (mem_rdata),
+
+    //Others
+    .int_o                  (ctrl_int_o),
+    .r_ok_o                 (r_ok_o),
+    .r_err_o                (r_err_o),
+    .rstatus_o              (ctrl_rstatus_o),
+    .nstatus_o              (ctrl_nstat_o)
+);
+
+
+//--------------------------------------
+//FIFO
+sata_dpram #(
+    .DW     (32),
+    .AW     (aw)
+)
+fifo_mem (
+    .clk_i      (ctrl_clock),
+    .we_i       (mem_we),
+    .wr_addr_i  (mem_waddr),
+    .rd_addr_i  (mem_raddr),
+    .data_i     (mem_wdata),
+    .data_o     (mem_rdata)
+);
+
+
+//--------------------------------------
+//DMAC
+ad_top #(
+    .OCH_CNT    (1),
+    .ICH_CNT    (1)
+)
+dma (
+    //System
+    .clock_i        (ctrl_clock),
+    .reset_i        (ctrl_reset_n),
+
+    //AXI Light Slave
+    .axl_awaddr_i   (dmac_axl_awaddr_i),
+    .axl_awprot_i   (dmac_axl_awprot_i),
+    .axl_awvalid_i  (dmac_axl_awvalid_i),
+    .axl_awready_o  (dmac_axl_awready_o),
+    .axl_wdata_i    (dmac_axl_wdata_i),
+    .axl_wstrb_i    (dmac_axl_wstrb_i),
+    .axl_wvalid_i   (dmac_axl_wvalid_i),
+    .axl_wready_o   (dmac_axl_wready_o),
+    .axl_bresp_o    (dmac_axl_bresp_o),
+    .axl_bvalid_o   (dmac_axl_bvalid_o),
+    .axl_bready_i   (dmac_axl_bready_i),
+    .axl_araddr_i   (dmac_axl_araddr_i),
+    .axl_arprot_i   (dmac_axl_arprot_i),
+    .axl_arvalid_i  (dmac_axl_arvalid_i),
+    .axl_arready_o  (dmac_axl_arready_o),
+    .axl_rdata_o    (dmac_axl_rdata_o),
+    .axl_rresp_o    (dmac_axl_rresp_o),
+    .axl_rvalid_o   (dmac_axl_rvalid_o),
+    .axl_rready_i   (dmac_axl_rready_i),
+
+    //AXI 4 master
+    .awid_o         (dmac_awid_o),
+    .awaddr_o       (dmac_awaddr_o),
+    .awlen_o        (dmac_awlen_o),
+    .awsize_o       (dmac_awsize_o),
+    .awburst_o      (dmac_awburst_o),
+    .awlock_o       (dmac_awlock_o),
+    .awcache_o      (dmac_awcache_o),
+    .awprot_o       (dmac_awprot_o),
+    .awqos_o        (dmac_awqos_o),
+    .awregion_o     (dmac_awregion_o),
+    .awvalid_o      (dmac_awvalid_o),
+    .awready_i      (dmac_awready_i),
+    .wdata_o        (dmac_wdata_o),
+    .wstrb_o        (dmac_wstrb_o),
+    .wlast_o        (dmac_wlast_o),
+    .wvalid_o       (dmac_wvalid_o),
+    .wready_i       (dmac_wready_i),
+    .bid_i          (dmac_bid_i),
+    .bresp_i        (dmac_bresp_i),
+    .bvalid_i       (dmac_bvalid_i),
+    .bready_o       (dmac_bready_o),
+    .arid_o         (dmac_arid_o),
+    .araddr_o       (dmac_araddr_o),
+    .arlen_o        (dmac_arlen_o),
+    .arsize_o       (dmac_arsize_o),
+    .arburst_o      (dmac_arburst_o),
+    .arlock_o       (dmac_arlock_o),
+    .arcache_o      (dmac_arcache_o),
+    .arprot_o       (dmac_arprot_o),
+    .arqos_o        (dmac_arqos_o),
+    .arregion_o     (dmac_arregion_o),
+    .arvalid_o      (dmac_arvalid_o),
+    .arready_i      (dmac_arready_i),
+    .rid_i          (dmac_rid_i),
+    .rdata_i        (dmac_rdata_i),
+    .rresp_i        (dmac_rresp_i),
+    .rlast_i        (dmac_rlast_i),
+    .rvalid_i       (dmac_rvalid_i),
+    .rready_o       (dmac_rready_o),
+
+    //AXI Stream
+    .ostr_tvalid_o  (ostr_tvalid),
+    .ostr_tready_i  (ostr_tready),
+    .ostr_tlast_o   (ostr_tlast),
+    .ostr_tstrb_o   (ostr_tstrb),
+    .ostr_tkeep_o   (ostr_tkeep),
+    .ostr_tdata_o   (ostr_tdata),
+    .istr_tvalid_i  (istr_tvalid),
+    .istr_tready_o  (istr_tready),
+    .istr_tlast_i   (istr_tlast),
+    .istr_tstrb_i   (istr_tstrb),
+    .istr_tkeep_i   (istr_tkeep),
+    .istr_tdata_i   (istr_tdata),
+
+    //DMA handshake
+    .out_sof_o      (),
+    .out_eof_o      (),
+    .in_sof_o       (),
+    .in_eof_o       (),
+
+    //Others
+    .int_o          (dma_int)
+);
+
+
+endmodule
+
